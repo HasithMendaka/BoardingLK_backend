@@ -42,7 +42,15 @@ async function fetchOverlappingBookingsByRoomIds(roomIds, checkIn, checkOut) {
   return byRoom;
 }
 
-const LISTING_SELECT = `
+const LISTING_FILTER_FROM = `
+  FROM Room r
+  INNER JOIN BoardingHouse bh ON bh.boarding_id = r.boarding_id
+  INNER JOIN RoomRentalPlan rrp ON rrp.room_id = r.room_id AND rrp.status = 'active'
+  INNER JOIN RentalPlan rp ON rp.plan_id = rrp.plan_id AND rp.status = 'active'
+  INNER JOIN Category cat ON cat.category_id = rp.category_id AND cat.status = 'active'
+`;
+
+const LISTING_DETAILS_SELECT = `
   SELECT
     r.room_id,
     r.boarding_id,
@@ -63,24 +71,10 @@ const LISTING_SELECT = `
     bh.status AS boarding_status,
     l.full_name AS owner_name,
     l.phone AS owner_phone,
-    COALESCE((
-      SELECT ROUND(AVG(rev.rating), 2)
-      FROM Review rev
-      WHERE rev.boarding_id = bh.boarding_id AND rev.status = 'approved'
-    ), 0) AS average_rating,
-    (
-      SELECT COUNT(*)
-      FROM Review rev
-      WHERE rev.boarding_id = bh.boarding_id AND rev.status = 'approved'
-    ) AS total_reviews,
-    MIN(rrp.price) AS min_price,
-    MAX(rrp.price) AS max_price
-  FROM Room r
-  INNER JOIN BoardingHouse bh ON bh.boarding_id = r.boarding_id
-  INNER JOIN Landlord l ON l.owner_id = bh.owner_id
-  INNER JOIN RoomRentalPlan rrp ON rrp.room_id = r.room_id AND rrp.status = 'active'
-  INNER JOIN RentalPlan rp ON rp.plan_id = rrp.plan_id AND rp.status = 'active'
-  INNER JOIN Category cat ON cat.category_id = rp.category_id AND cat.status = 'active'
+    agg.average_rating,
+    agg.total_reviews,
+    agg.min_price,
+    agg.max_price
 `;
 
 const SORT_CLAUSES = {
@@ -384,15 +378,11 @@ async function searchAvailableListings({
          COALESCE((
            SELECT ROUND(AVG(rev.rating), 2)
            FROM Review rev
-           WHERE rev.boarding_id = bh.boarding_id AND rev.status = 'approved'
+           WHERE rev.boarding_id = r.boarding_id AND rev.status = 'approved'
          ), 0) AS average_rating
-       FROM Room r
-       INNER JOIN BoardingHouse bh ON bh.boarding_id = r.boarding_id
-       INNER JOIN RoomRentalPlan rrp ON rrp.room_id = r.room_id AND rrp.status = 'active'
-       INNER JOIN RentalPlan rp ON rp.plan_id = rrp.plan_id AND rp.status = 'active'
-       INNER JOIN Category cat ON cat.category_id = rp.category_id AND cat.status = 'active'
+       ${LISTING_FILTER_FROM}
        ${whereClause}
-       GROUP BY r.room_id
+       GROUP BY r.room_id, r.boarding_id
        ${havingClause}
      ) AS filtered_rooms`,
     [...params, ...havingParams]
@@ -401,12 +391,33 @@ async function searchAvailableListings({
   const total = Number(countRows[0]?.total) || 0;
 
   const [rows] = await pool.query(
-    `${LISTING_SELECT}
-     ${whereClause}
-     GROUP BY r.room_id
-     ${havingClause}
-     ORDER BY ${orderBy}
-     LIMIT ? OFFSET ?`,
+    `${LISTING_DETAILS_SELECT}
+     FROM (
+       SELECT
+         r.room_id,
+         COALESCE((
+           SELECT ROUND(AVG(rev.rating), 2)
+           FROM Review rev
+           WHERE rev.boarding_id = r.boarding_id AND rev.status = 'approved'
+         ), 0) AS average_rating,
+         (
+           SELECT COUNT(*)
+           FROM Review rev
+           WHERE rev.boarding_id = r.boarding_id AND rev.status = 'approved'
+         ) AS total_reviews,
+         MIN(rrp.price) AS min_price,
+         MAX(rrp.price) AS max_price
+       ${LISTING_FILTER_FROM}
+       ${whereClause}
+       GROUP BY r.room_id, r.boarding_id
+       ${havingClause}
+       ORDER BY ${orderBy}
+       LIMIT ? OFFSET ?
+     ) AS agg
+     INNER JOIN Room r ON r.room_id = agg.room_id
+     INNER JOIN BoardingHouse bh ON bh.boarding_id = r.boarding_id
+     INNER JOIN Landlord l ON l.owner_id = bh.owner_id
+     ORDER BY ${orderBy}`,
     [...params, ...havingParams, safeLimit, offset]
   );
 
