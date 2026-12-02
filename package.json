@@ -1,0 +1,33 @@
+{
+  "name": "boardinglk-backend",
+  "version": "1.0.0",
+  "description": "Backend API for BoardingLK built with Node.js, Express, and MySQL",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "nodemon src/server.js",
+    "docs:sync": "node -e \"require('./src/utils/syncApiJson')()\""
+  },
+  "keywords": [
+    "boardinglk",
+    "express",
+    "mysql",
+    "api"
+  ],
+  "license": "ISC",
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.5.0",
+    "mysql2": "^3.26.0",
+    "nodemailer": "^10.6.2",
+    "swagger-ui-express": "^5.0.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
