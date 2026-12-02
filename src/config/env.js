@@ -10,6 +10,7 @@ const env = {
   DB_USER: process.env.DB_USER || 'root',
   DB_PASSWORD: process.env.DB_PASSWORD || '',
   DB_NAME: process.env.DB_NAME || 'boardinglk',
+  DB_SSL: process.env.DB_SSL === 'true',
   JWT_SECRET: process.env.JWT_SECRET || 'dev_fallback_jwt_secret_change_in_env',
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '7d',
   SMTP_HOST: process.env.SMTP_HOST || '',
