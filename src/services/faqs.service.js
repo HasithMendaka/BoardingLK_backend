@@ -158,12 +158,12 @@ const queryFaqs = async ({
     params
   );
 
-  const [rows] = await pool.execute(
+  const [rows] = await pool.query(
     `${BASE_SELECT}
      ${whereClause}
      ORDER BY f.display_order ASC, f.created_at DESC, f.faq_id DESC
      LIMIT ? OFFSET ?`,
-    [...params, String(safeLimit), String(safeOffset)]
+    [...params, safeLimit, safeOffset]
   );
 
   return {

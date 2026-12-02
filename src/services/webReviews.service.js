@@ -80,9 +80,9 @@ const queryWebReviews = async ({
     params
   );
 
-  const [rows] = await pool.execute(
+  const [rows] = await pool.query(
     `${BASE_SELECT} ${whereClause} ORDER BY wr.created_at DESC, wr.web_review_id DESC LIMIT ? OFFSET ?`,
-    [...params, String(safeLimit), String(safeOffset)]
+    [...params, safeLimit, safeOffset]
   );
 
   return {
