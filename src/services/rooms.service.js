@@ -2,19 +2,29 @@ const fs = require('fs');
 const path = require('path');
 const { pool } = require('../config/db');
 const { ROOMS_UPLOAD_DIR } = require('../middleware/upload.middleware');
+const { extractPublicIdFromUrl, deleteCloudinaryImageByUrl } = require('../utils/cloudinary');
 
 function removeUploadedFiles(imageUrls = []) {
   for (const imageUrl of imageUrls) {
-    if (!imageUrl || !String(imageUrl).startsWith('/uploads/rooms/')) {
+    if (!imageUrl) {
       continue;
     }
-    const filePath = path.join(ROOMS_UPLOAD_DIR, path.basename(imageUrl));
-    try {
-      if (fs.existsSync(filePath)) {
-        fs.unlinkSync(filePath);
+
+    const urlStr = String(imageUrl);
+    if (urlStr.startsWith('/uploads/rooms/')) {
+      const filePath = path.join(ROOMS_UPLOAD_DIR, path.basename(urlStr));
+      try {
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath);
+        }
+      } catch (_err) {
+        // Ignore cleanup errors for missing/locked files
       }
-    } catch (_err) {
-      // Ignore cleanup errors for missing/locked files
+      continue;
+    }
+
+    if (extractPublicIdFromUrl(urlStr)) {
+      deleteCloudinaryImageByUrl(urlStr).catch(() => {});
     }
   }
 }
@@ -433,7 +443,7 @@ async function deleteRoomById(roomId) {
 /**
  * Creates RoomImage records for uploaded files (room_id can be null for staged uploads).
  */
-async function createUploadedRoomImages({ roomId = null, files = [], captions = [] }) {
+async function createUploadedRoomImages({ roomId = null, files = [], imageUrls = null, captions = [] }) {
   const connection = await pool.getConnection();
   const insertedIds = [];
 
@@ -442,7 +452,10 @@ async function createUploadedRoomImages({ roomId = null, files = [], captions = 
 
     for (let i = 0; i < files.length; i += 1) {
       const file = files[i];
-      const imageUrl = `/uploads/rooms/${file.filename}`;
+      const imageUrl =
+        Array.isArray(imageUrls) && imageUrls[i]
+          ? imageUrls[i]
+          : `/uploads/rooms/${file.filename}`;
       const caption = captions[i] || null;
       const [result] = await connection.query(
         `INSERT INTO RoomImage (room_id, image_url, caption) VALUES (?, ?, ?)`,

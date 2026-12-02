@@ -2,10 +2,13 @@ const roomsService = require('../services/rooms.service');
 const boardingHousesService = require('../services/boardingHouses.service');
 const { sendSuccess, sendError } = require('../utils/apiResponse');
 const { parsePositiveInt } = require('../utils/userValidation');
+const { isCloudinaryConfigured, uploadRoomImageBuffer } = require('../utils/cloudinary');
 
-function cleanupReqFiles(files = []) {
-  const urls = files.map((f) => `/uploads/rooms/${f.filename}`);
-  roomsService.removeUploadedFiles(urls);
+function cleanupReqFiles(files = [], uploadedUrls = []) {
+  const localUrls = files
+    .filter((f) => f && f.filename)
+    .map((f) => `/uploads/rooms/${f.filename}`);
+  roomsService.removeUploadedFiles([...localUrls, ...uploadedUrls]);
 }
 
 function parseCaptions(body = {}, count = 0) {
@@ -59,6 +62,8 @@ async function uploadRoomImages(req, res, next) {
     }
   }
 
+  const uploadedUrls = [];
+
   try {
     if (roomId) {
       const room = await roomsService.findRoomById(roomId);
@@ -80,16 +85,28 @@ async function uploadRoomImages(req, res, next) {
       }
     }
 
+    let imageUrls = null;
+    if (isCloudinaryConfigured()) {
+      imageUrls = await Promise.all(
+        files.map(async (file) => {
+          const url = await uploadRoomImageBuffer(file);
+          uploadedUrls.push(url);
+          return url;
+        })
+      );
+    }
+
     const captions = parseCaptions(req.body, files.length);
     const data = await roomsService.createUploadedRoomImages({
       roomId,
       files,
+      imageUrls,
       captions,
     });
 
     return sendSuccess(res, 201, data, 'Room images uploaded successfully');
   } catch (err) {
-    cleanupReqFiles(files);
+    cleanupReqFiles(files, uploadedUrls);
     return next(err);
   }
 }

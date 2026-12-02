@@ -1,15 +1,15 @@
 const fs = require('fs');
 const path = require('path');
 const multer = require('multer');
+const { isCloudinaryConfigured } = require('../utils/cloudinary');
 
 const ROOMS_UPLOAD_DIR = path.resolve(__dirname, '../../uploads/rooms');
 
-if (!fs.existsSync(ROOMS_UPLOAD_DIR)) {
-  fs.mkdirSync(ROOMS_UPLOAD_DIR, { recursive: true });
-}
-
-const storage = multer.diskStorage({
+const diskStorage = multer.diskStorage({
   destination: (_req, _file, cb) => {
+    if (!fs.existsSync(ROOMS_UPLOAD_DIR)) {
+      fs.mkdirSync(ROOMS_UPLOAD_DIR, { recursive: true });
+    }
     cb(null, ROOMS_UPLOAD_DIR);
   },
   filename: (_req, file, cb) => {
@@ -22,6 +22,8 @@ const storage = multer.diskStorage({
     cb(null, `${safeBase || 'room'}-${uniqueSuffix}${ext}`);
   },
 });
+
+const storage = isCloudinaryConfigured() ? multer.memoryStorage() : diskStorage;
 
 const ALLOWED_MIME_TYPES = new Set([
   'image/jpeg',
